@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f7ecdf">
+<title>2048 · 轻松一局</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23edc22e'/><rect x='16' y='16' width='68' height='68' rx='16' fill='%23f2b179'/><text x='50' y='54' font-family='Arial,Helvetica,sans-serif' font-size='46' font-weight='bold' fill='%23fffaf3' text-anchor='middle' dominant-baseline='middle'>2</text></svg>">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  :root{
+    --cell:60px;
+    --ink:#6b5a49;
+    --ink-soft:#a8907a;
+  }
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    color:var(--ink);
+    background:radial-gradient(120% 85% at 50% -10%, #fffdf9 0%, #fdf3e6 45%, #f4e4d2 100%);
+    display:flex;
+    min-height:100dvh;
+    padding:14px;
+    overflow-x:hidden;
+    overflow-y:auto;
+    user-select:none;
+    -webkit-user-select:none;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{
+    width:min(94vw,420px);
+    margin:auto;
+    display:flex;
+    flex-direction:column;
+    gap:13px;
+  }
+
+  /* ===== 顶部信息 ===== */
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+  .brand h1{font-size:33px;line-height:1;letter-spacing:.5px;color:#5d4b3b;font-weight:800}
+  .sub{font-size:11.5px;color:var(--ink-soft);margin-top:7px;letter-spacing:.3px}
+  .score-wrap{display:flex;gap:6px;flex:none}
+  .score-box{
+    background:#fffdfa;
+    border-radius:13px;
+    padding:6px 9px;
+    min-width:56px;
+    text-align:center;
+    box-shadow:0 2px 9px rgba(172,140,108,.16);
+  }
+  .score-box .label{display:block;font-size:9.5px;letter-spacing:1.4px;color:#bda78f}
+  .score-box strong{
+    display:block;
+    font-size:16px;
+    line-height:1.25;
+    margin-top:1px;
+    color:#65523f;
+    font-variant-numeric:tabular-nums;
+    transform-origin:center bottom;
+  }
+  .score-box.pts strong{color:#e8843c}
+
+  /* ===== 按钮 ===== */
+  .bar{display:flex;gap:8px}
+  .btn{
+    flex:1;
+    border:none;
+    border-radius:13px;
+    padding:11px 0;
+    font-family:inherit;
+    font-size:13.5px;
+    font-weight:600;
+    letter-spacing:.5px;
+    color:#6b5a49;
+    background:#fffdfa;
+    box-shadow:0 2px 9px rgba(172,140,108,.16);
+    cursor:pointer;
+    transition:transform .09s ease, box-shadow .16s ease, opacity .16s ease;
+  }
+  .btn:active{transform:scale(.965)}
+  .btn.primary{
+    background:linear-gradient(180deg,#fbbd78,#f29a54);
+    color:#fff;
+    box-shadow:0 6px 15px rgba(242,154,84,.34);
+  }
+  .btn:disabled{opacity:.4;box-shadow:none;cursor:default}
+
+  /* ===== 棋盘 ===== */
+  .board{
+    position:relative;
+    width:100%;
+    padding:12px;
+    border-radius:19px;
+    background:linear-gradient(180deg,#cfbba5 0%,#c3ab93 100%);
+    box-shadow:inset 0 2px 8px rgba(112,86,60,.22), 0 11px 26px rgba(160,128,96,.2);
+    touch-action:none;
+  }
+  .bg{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .cell{aspect-ratio:1/1;border-radius:12px;background:rgba(255,255,255,.26)}
+  .tiles{position:absolute;inset:0;pointer-events:none}
+  .tile{
+    position:absolute;
+    left:0;top:0;
+    width:var(--cell);
+    height:var(--cell);
+    transition:transform .13s cubic-bezier(.32,.86,.4,1);
+    will-change:transform;
+  }
+  .inner{
+    width:100%;height:100%;
+    border-radius:12px;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:800;
+    letter-spacing:-.5px;
+    font-variant-numeric:tabular-nums;
+    transform-origin:center;
+    box-shadow:0 1px 3px rgba(115,88,60,.14);
+  }
+
+  /* ===== 方块配色 ===== */
+  .v2{background:#f8f1e7;color:#8d7761}
+  .v4{background:#f2dfbe;color:#8a7255}
+  .v8{background:#f9c68f;color:#fff}
+  .v16{background:#f8ad71;color:#fff}
+  .v32{background:#f79161;color:#fff}
+  .v64{background:#f2724b;color:#fff}
+  .v128{background:#f4d78b;color:#fff}
+  .v256{background:#f1cb60;color:#fff}
+  .v512{background:#eeb637;color:#fff}
+  .v1024{background:#e9a11b;color:#fff}
+  .v2048{background:#e8870c;color:#fff;box-shadow:0 0 0 3px rgba(255,222,158,.95), 0 0 24px rgba(232,135,12,.55)}
+  .vsuper{background:#5c4a3b;color:#fff}
+
+  /* ===== 动效 ===== */
+  @keyframes tilepop{0%{transform:scale(.3);opacity:.15}100%{transform:scale(1);opacity:1}}
+  @keyframes tilebump{0%{transform:scale(1)}45%{transform:scale(1.15)}100%{transform:scale(1)}}
+  .anim-pop{animation:tilepop .16s ease-out}
+  .anim-bump{animation:tilebump .19s ease-out}
+
+  /* ===== 结算遮罩 ===== */
+  .overlay{
+    position:absolute;
+    inset:0;
+    border-radius:19px;
+    background:rgba(255,250,242,.9);
+    -webkit-backdrop-filter:blur(3px);
+    backdrop-filter:blur(3px);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:11px;
+    text-align:center;
+    padding:20px;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .26s ease;
+  }
+  .overlay.show{opacity:1;pointer-events:auto}
+  .overlay h2{font-size:25px;color:#5d4b3b;font-weight:800}
+  .overlay p{font-size:12.5px;color:var(--ink-soft);line-height:1.6;max-width:220px}
+  .overlay .btn{flex:none;padding:11px 26px;background:linear-gradient(180deg,#fbbd78,#f29a54);color:#fff;box-shadow:0 6px 15px rgba(242,154,84,.34)}
+
+  .hint{
+    font-size:11.5px;
+    color:var(--ink-soft);
+    text-align:center;
+    line-height:1.7;
+    letter-spacing:.2px;
+  }
+  @media (max-height:620px){
+    .brand h1{font-size:26px}
+    .sub{display:none}
+    .app{gap:10px}
+  }
+
+  /* ===== 云端排行榜 ===== */
+  .rank-mask{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(70,52,36,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+  .rank-mask.show{opacity:1;visibility:visible}
+  .rank-panel{width:min(92vw,380px);max-height:82dvh;display:flex;flex-direction:column;background:#fffdf9;border-radius:20px;padding:18px;box-shadow:0 18px 50px rgba(60,40,20,.35)}
+  .rank-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .rank-head h2{font-size:1.15rem;color:#5d4b3b}
+  .rank-close{border:none;background:rgba(172,140,108,.16);width:30px;height:30px;border-radius:50%;font-size:16px;color:#6b5a49;cursor:pointer}
+  .rank-name-row{display:flex;gap:8px;align-items:center;margin-bottom:12px;font-size:13px;color:#6b5a49}
+  .rank-name-row input{flex:1;border:1px solid rgba(172,140,108,.35);border-radius:11px;padding:9px 11px;font-family:inherit;font-size:13px;background:#fff;color:#5d4b3b;outline:none}
+  .rank-list{flex:1;overflow-y:auto;padding-right:2px}
+  .rank-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;background:#fdf3e6;border:1px solid rgba(172,140,108,.18);margin-bottom:7px;border-radius:12px;font-size:.86rem}
+  .rank-item .r-n{color:#bda78f;width:26px;font-weight:800;flex:none}
+  .rank-item .r-mid{flex:1;min-width:0}
+  .rank-item .r-name{color:#5d4b3b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rank-item .r-date{font-size:.68rem;color:#bda78f;margin-top:2px}
+  .rank-item .r-score{color:#e8843c;font-weight:800;font-variant-numeric:tabular-nums;flex:none}
+  .rank-item.top1{background:rgba(255,215,100,.16);border-color:rgba(255,215,100,.4)}
+  .rank-item.top2{background:rgba(200,200,200,.12);border-color:rgba(200,200,200,.3)}
+  .rank-item.top3{background:rgba(205,127,50,.12);border-color:rgba(205,127,50,.3)}
+  .rank-empty{text-align:center;color:#bda78f;padding:26px 10px;font-size:.85rem}
+  .rank-submit{margin-top:12px;border:none;border-radius:14px;padding:12px 0;font-family:inherit;font-size:14px;font-weight:700;color:#fff;background:linear-gradient(180deg,#fbbd78,#f29a54);box-shadow:0 6px 15px rgba(242,154,84,.34);cursor:pointer}
+  .rank-submit:active{transform:scale(.97)}
+  .rank-tip{text-align:center;font-size:.72rem;color:#bda78f;padding:8px 0 2px}
+
+  /* ===== 积分商店 ===== */
+  .shop-bal{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#8a7460;background:#fdf3e6;border-radius:12px;padding:10px 13px;margin-bottom:12px}
+  .shop-bal b{font-size:19px;color:#e8843c;font-variant-numeric:tabular-nums}
+  .shop-item{display:flex;gap:11px;align-items:center;background:#fffdf9;border:1px solid rgba(172,140,108,.24);border-radius:14px;padding:12px;margin-bottom:10px}
+  .shop-info{flex:1;min-width:0}
+  .shop-name{font-size:14px;font-weight:800;color:#5d4b3b}
+  .shop-desc{font-size:11px;color:#bda78f;line-height:1.55;margin-top:3px}
+  .shop-lv{font-size:11px;color:#c08a5c;font-weight:700;margin-top:5px;letter-spacing:.3px}
+  .shop-buy{flex:none;border:none;border-radius:11px;padding:10px 12px;font-family:inherit;font-size:12px;font-weight:800;color:#fff;background:linear-gradient(180deg,#fbbd78,#f29a54);box-shadow:0 4px 12px rgba(242,154,84,.3);cursor:pointer;min-width:92px}
+  .shop-buy:active{transform:scale(.96)}
+  .shop-buy:disabled{background:#e9ddcc;color:#b3a08c;box-shadow:none;cursor:not-allowed;transform:none}
+  .shop-buy.owned{background:rgba(172,140,108,.16);color:#a8907a;box-shadow:none;cursor:default}
+  .toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translate(-50%,10px);background:rgba(93,75,59,.95);color:#fff;font-size:12.5px;padding:9px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;z-index:9500;max-width:82vw;text-align:center;line-height:1.5}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="brand">
+      <h1>2048</h1>
+      <p class="sub">滑动合并，凑出 2048</p>
+    </div>
+    <div class="score-wrap">
+      <div class="score-box"><span class="label">得分</span><strong id="score">0</strong></div>
+      <div class="score-box"><span class="label">最高</span><strong id="best">0</strong></div>
+      <div class="score-box pts"><span class="label">积分</span><strong id="pts">0</strong></div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button class="btn" id="undo" disabled>撤销一步</button>
+    <button class="btn primary" id="restart">重新开始</button>
+    <button class="btn" id="shopBtn">商店</button>
+    <button class="btn" id="rankBtn">排行榜</button>
+  </div>
+
+  <div class="board" id="board">
+    <div class="bg" id="bg"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle"></h2>
+      <p id="ovText"></p>
+      <button class="btn" id="ovBtn"></button>
+    </div>
+  </div>
+
+  <p class="hint">在棋盘上滑动即可操作<br>电脑上也可以用方向键 / WASD</p>
+</div>
+
+
+<div class="rank-mask" id="rankMask">
+  <div class="rank-panel">
+    <div class="rank-head"><h2>🏆 排行榜</h2><button class="rank-close" id="rankClose" aria-label="关闭">×</button></div>
+    <div class="rank-name-row"><span>昵称</span><input id="rankName" maxlength="12" placeholder="匿名玩家"></div>
+    <div class="rank-list" id="rankList"></div>
+    <button class="rank-submit" id="rankSubmit">提交本局成绩</button>
+    <div class="rank-tip" id="rankTip"></div>
+  </div>
+</div>
+
+<div class="rank-mask" id="shopMask">
+  <div class="rank-panel">
+    <div class="rank-head"><h2>🛒 积分商店</h2><button class="rank-close" id="shopClose" aria-label="关闭">×</button></div>
+    <div class="shop-bal"><span>我的积分</span><b id="shopPts">0</b></div>
+    <div class="shop-item">
+      <div class="shop-info">
+        <div class="shop-name">多留一手撤销</div>
+        <div class="shop-desc">每升一级，可连续撤销的步数 +1（基础 1 步，最高 4 步）</div>
+        <div class="shop-lv" id="undoLvTag">Lv.0 / 3</div>
+      </div>
+      <button class="shop-buy" id="undoBuyBtn">3 积分升级</button>
+    </div>
+    <div class="rank-tip">每局走不动时，得分 ≥1000 结算 +1 积分</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+
+
+function fmtBigStr(v){
+  var s=String(v==null?'':v).replace(/[^\d]/g,'').replace(/^0+(?=\d)/,'');
+  if(!s) return '0';
+  var U=['','万','亿','兆','京','垓','秭','穰','沟','涧','正','载'];
+  if(s.length<=4) return s;
+  var lv=Math.floor((s.length-1)/4);
+  if(lv>=U.length) lv=U.length-1;
+  var intLen=s.length-4*lv;
+  var ip=s.slice(0,intLen);
+  var dp=s.slice(intLen,intLen+3);
+  var keep=ip.length>=3?0:(ip.length===2?1:2);
+  var d=dp.slice(0,keep).replace(/0+$/,'');
+  return ip+(d?'.'+d:'')+U[lv];
+}
+function fmtNum(n){
+  n=Number(n)||0;
+  if(!isFinite(n)) return '∞';
+  var s;
+  if(Math.abs(n)<1e21){ s=String(Math.trunc(n)); }
+  else { try{ s=BigInt(Math.trunc(n)).toString(); }catch(e){ s=String(Math.trunc(n)); } }
+  return fmtBigStr(s);
+}
+window.__fmtBigStr=fmtBigStr;
+window.__fmtNum=fmtNum;
+
+  /* ---------- 积分与商店 ---------- */
+  var POINTS_KEY='p2048Points', UNDO_KEY='p2048Undo';
+  var UNDO_MAX=3, UNDO_COST=3, UNDO_BASE=1;
+  var points=0, undoBuy=0, toastTimer=null;
+  var ptsEl=document.getElementById('pts'), toastEl=document.getElementById('toast');
+  var shopMask=document.getElementById('shopMask'), shopPts=document.getElementById('shopPts');
+  var undoLvTag=document.getElementById('undoLvTag'), undoBuyBtn=document.getElementById('undoBuyBtn');
+
+  function undoCap(){ return UNDO_BASE + undoBuy; }
+  function loadShop(){
+    try{
+      points=Math.max(0,parseInt(localStorage.getItem(POINTS_KEY)||'0',10)||0);
+      undoBuy=Math.min(UNDO_MAX,Math.max(0,parseInt(localStorage.getItem(UNDO_KEY)||'0',10)||0));
+    }catch(e){points=0;undoBuy=0;}
+  }
+  function saveShop(){
+    try{
+      localStorage.setItem(POINTS_KEY,String(points));
+      localStorage.setItem(UNDO_KEY,String(undoBuy));
+    }catch(e){}
+  }
+  function toast(msg){
+    if(!toastEl) return;
+    toastEl.textContent=msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){toastEl.classList.remove('show');},1900);
+  }
+  function refreshShopUI(){
+    if(ptsEl) ptsEl.textContent=fmtNum(points);
+    if(shopPts) shopPts.textContent=points;
+    if(undoLvTag) undoLvTag.textContent='Lv.'+undoBuy+' / '+UNDO_MAX;
+    if(!undoBuyBtn) return;
+    if(undoBuy>=UNDO_MAX){
+      undoBuyBtn.textContent='已满级';undoBuyBtn.disabled=true;undoBuyBtn.classList.add('owned');
+    }else{
+      undoBuyBtn.textContent=UNDO_COST+' 积分升级';undoBuyBtn.classList.remove('owned');undoBuyBtn.disabled=points<UNDO_COST;
+    }
+  }
+  function buyUndo(){
+    if(undoBuy>=UNDO_MAX){toast('已经满级啦');return;}
+    if(points<UNDO_COST){toast('积分不够，还差 '+(UNDO_COST-points)+' 分');return;}
+    points-=UNDO_COST;undoBuy++;saveShop();refreshShopUI();
+    toast('升级成功：现在能连续撤销 '+undoCap()+' 步');
+  }
+
+  var SIZE = 4, GAP = 12, PAD = 12;
+  var boardEl = document.getElementById('board');
+  var bgEl    = document.getElementById('bg');
+  var tilesEl = document.getElementById('tiles');
+  var scoreEl = document.getElementById('score');
+  var bestEl  = document.getElementById('best');
+  var overlay = document.getElementById('overlay');
+  var ovTitle = document.getElementById('ovTitle');
+  var ovText  = document.getElementById('ovText');
+  var ovBtn   = document.getElementById('ovBtn');
+  var btnUndo = document.getElementById('undo');
+  var btnRestart = document.getElementById('restart');
+
+  var tiles = [];          // 当前存活的所有方块
+  var tileMap = new Map(); // id -> DOM
+  var grid = [];           // 4x4 二维数组，存 tile 或 null
+  var score = 0, best = 0, idSeq = 1;
+  window.__getScore=function(){return score};
+  var won = false, over = false, keepGoing = false;
+  var history = [];        // 撤销快照栈（可连撤 undoCap() 步）
+  var muted = false;
+  var actx = null;
+
+  /* ---------- 背景格子 ---------- */
+  for (var i = 0; i < SIZE * SIZE; i++) {
+    var d = document.createElement('div');
+    d.className = 'cell';
+    bgEl.appendChild(d);
+  }
+
+  /* ---------- 基础工具 ---------- */
+  function emptyGrid(){
+    var g = [];
+    for (var r = 0; r < SIZE; r++){
+      var row = [];
+      for (var c = 0; c < SIZE; c++) row.push(null);
+      g.push(row);
+    }
+    return g;
+  }
+
+  function cellSize(){
+    var w = boardEl.getBoundingClientRect().width;
+    return (w - PAD * 2 - GAP * (SIZE - 1)) / SIZE;
+  }
+
+  function applyLayout(){
+    var cs = cellSize();
+    document.documentElement.style.setProperty('--cell', cs + 'px');
+    return cs;
+  }
+
+  function pos(r, c, cs){
+    return [PAD + c * (cs + GAP), PAD + r * (cs + GAP)];
+  }
+
+  function pop(el, cls){
+    el.classList.remove('anim-pop', 'anim-bump');
+    void el.offsetWidth;
+    el.classList.add(cls);
+    clearTimeout(el._animTimer);
+    el._animTimer = setTimeout(function(){ el.classList.remove(cls); }, 280);
+  }
+
+  /* ---------- 音效 ---------- */
+  function beep(freq, dur, vol){
+    if (muted) return;
+    try{
+      if (!actx){
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        actx = new AC();
+      }
+      if (actx.state === 'suspended') actx.resume();
+      var t = actx.currentTime;
+      var o = actx.createOscillator();
+      var g = actx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(vol || 0.05, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.08));
+      o.connect(g);
+      g.connect(actx.destination);
+      o.start(t);
+      o.stop(t + (dur || 0.08) + 0.02);
+    }catch(e){ /* 忽略音频异常 */ }
+  }
+
+  /* ---------- 渲染 ---------- */
+  function paint(inner, v, cs){
+    inner.textContent = v;
+    var cs2 = inner.classList;
+    var remove = [];
+    for (var i = 0; i < cs2.length; i++){
+      if (cs2[i].charAt(0) === 'v') remove.push(cs2[i]);
+    }
+    for (var j = 0; j < remove.length; j++) cs2.remove(remove[j]);
+    inner.classList.add(v > 2048 ? 'vsuper' : ('v' + v));
+    var len = String(v).length;
+    inner.style.fontSize = Math.round(cs * (len >= 4 ? 0.30 : (len === 3 ? 0.36 : 0.42))) + 'px';
+  }
+
+  function makeEl(t){
+    var el = document.createElement('div');
+    el.className = 'tile';
+    var inner = document.createElement('div');
+    inner.className = 'inner';
+    el.appendChild(inner);
+    tilesEl.appendChild(el);
+    tileMap.set(t.id, el);
+    return el;
+  }
+
+  function render(){
+    var cs = applyLayout();
+
+    tileMap.forEach(function(el, id){
+      var alive = false;
+      for (var i = 0; i < tiles.length; i++){
+        if (tiles[i].id === id){ alive = true; break; }
+      }
+      if (!alive){ el.remove(); tileMap.delete(id); }
+    });
+
+    tiles.forEach(function(t){
+      var el = tileMap.get(t.id);
+      var fresh = false;
+      if (!el){ el = makeEl(t); fresh = true; }
+      var inner = el.firstChild;
+      paint(inner, t.v, cs);
+      var p = pos(t.r, t.c, cs);
+      el.style.transform = 'translate(' + p[0] + 'px,' + p[1] + 'px)';
+      if (fresh || t.isNew){ pop(inner, 'anim-pop'); t.isNew = false; }
+      if (t.merged){ pop(inner, 'anim-bump'); t.merged = false; }
+    });
+
+    scoreEl.textContent = fmtNum(score);
+    if (score > best){
+      best = score;
+      try{ localStorage.setItem('best2048', String(best)); }catch(e){}
+    }
+    bestEl.textContent = fmtNum(best);
+    refreshUndoBtn();
+  }
+
+  /* ---------- 新方块 ---------- */
+  function addRandom(){
+    var empty = [];
+    for (var r = 0; r < SIZE; r++){
+      for (var c = 0; c < SIZE; c++){
+        if (!grid[r][c]) empty.push([r, c]);
+      }
+    }
+    if (!empty.length) return null;
+    var spot = empty[Math.floor(Math.random() * empty.length)];
+    var t = {
+      id: idSeq++,
+      v: Math.random() < 0.9 ? 2 : 4,
+      r: spot[0],
+      c: spot[1],
+      isNew: true
+    };
+    grid[t.r][t.c] = t;
+    tiles.push(t);
+    return t;
+  }
+
+  /* ---------- 方向分组 ---------- */
+  var LINES = (function(){
+    var res = { left: [], right: [], up: [], down: [] };
+    for (var r = 0; r < SIZE; r++){
+      var row = [];
+      for (var c = 0; c < SIZE; c++) row.push([r, c]);
+      res.left.push(row);
+      res.right.push(row.slice().reverse());
+    }
+    for (var c2 = 0; c2 < SIZE; c2++){
+      var col = [];
+      for (var r2 = 0; r2 < SIZE; r2++) col.push([r2, c2]);
+      res.up.push(col);
+      res.down.push(col.slice().reverse());
+    }
+    return res;
+  })();
+
+  /* ---------- 可否继续 ---------- */
+  function canMove(){
+    for (var r = 0; r < SIZE; r++){
+      for (var c = 0; c < SIZE; c++){
+        var t = grid[r][c];
+        if (!t) return true;
+        if (c < SIZE - 1 && grid[r][c + 1] && grid[r][c + 1].v === t.v) return true;
+        if (r < SIZE - 1 && grid[r + 1][c] && grid[r + 1][c].v === t.v) return true;
+      }
+    }
+    return false;
+  }
+
+  /* ---------- 快照 ---------- */
+  function serialize(){
+    return {
+      score: score,
+      won: won,
+      keepGoing: keepGoing,
+      cells: tiles.map(function(t){
+        return { id: t.id, v: t.v, r: t.r, c: t.c };
+      })
+    };
+  }
+
+  function restore(s){
+    tilesEl.innerHTML = '';
+    tileMap.clear();
+    grid = emptyGrid();
+    tiles = s.cells.map(function(x){
+      var t = { id: x.id, v: x.v, r: x.r, c: x.c };
+      grid[t.r][t.c] = t;
+      return t;
+    });
+    var maxId = idSeq;
+    tiles.forEach(function(t){ if (t.id >= maxId) maxId = t.id + 1; });
+    idSeq = maxId;
+    score = s.score;
+    won = s.won;
+    keepGoing = s.keepGoing;
+    over = false;
+    hideOverlay();
+    render();
+  }
+
+  /* ---------- 核心移动 ---------- */
+  function move(dir){
+    if (over) return;
+
+    var lines = LINES[dir];
+    var before = serialize();
+    var moved = false;
+    var gained = 0;
+    var eaten = [];
+
+    for (var li = 0; li < lines.length; li++){
+      var line = lines[li];
+      var arr = [];
+      var k;
+      for (k = 0; k < line.length; k++){
+        var cell = grid[line[k][0]][line[k][1]];
+        if (cell) arr.push(cell);
+      }
+      for (k = 0; k < line.length; k++) grid[line[k][0]][line[k][1]] = null;
+
+      var out = [];
+      var i = 0;
+      while (i < arr.length){
+        var cur = arr[i];
+        if (i + 1 < arr.length && arr[i + 1].v === cur.v){
+          cur.v *= 2;
+          gained += cur.v;
+          cur.merged = true;
+          var dead = arr[i + 1];
+          dead.parent = cur;
+          eaten.push(dead);
+          out.push(cur);
+          i += 2;
+          moved = true;
+        } else {
+          out.push(cur);
+          i++;
+        }
+      }
+
+      for (var m = 0; m < out.length; m++){
+        var t = out[m];
+        var tr = line[m][0], tc = line[m][1];
+        if (t.r !== tr || t.c !== tc) moved = true;
+        t.r = tr; t.c = tc;
+        grid[tr][tc] = t;
+      }
+    }
+
+    if (!moved) return;
+
+    score += gained;
+    history.push(before);
+    while (history.length > undoCap()) history.shift();
+
+    // 被合并掉的方块：先视觉上滑过去，再移除
+    for (var e = 0; e < eaten.length; e++){
+      var et = eaten[e];
+      var el = tileMap.get(et.id);
+      tileMap.delete(et.id);
+      (function(tile, node){
+        var idx = tiles.indexOf(tile);
+        if (idx > -1) tiles.splice(idx, 1);
+        if (node){
+          var cs = cellSize();
+          var p = pos(tile.parent.r, tile.parent.c, cs);
+          node.style.transform = 'translate(' + p[0] + 'px,' + p[1] + 'px)';
+          setTimeout(function(){ node.remove(); }, 175);
+        }
+      })(et, el);
+    }
+
+    addRandom();
+    render();
+
+    if (gained > 0){
+      pop(scoreEl, 'anim-bump');
+      beep(300 + Math.min(gained, 2048) * 0.42, 0.07, 0.045);
+    }
+
+    if (!keepGoing && tiles.some(function(t){ return t.v === 2048; }) && !won){
+      won = true;
+      showOverlay('win');
+    } else if (!canMove()){
+      over = true;
+      // 一局走不动时，得分 ≥1000 结算 +1 积分
+      var earned = 0;
+      if (score >= 1000){ points += 1; earned = 1; saveShop(); refreshShopUI(); }
+      showOverlay('lose', earned);
+      beep(180, 0.22, 0.05);
+    }
+  }
+
+  /* ---------- 遮罩 ---------- */
+  function showOverlay(kind, earned){
+    if (kind === 'win'){
+      ovTitle.textContent = '🎉 凑到 2048 啦';
+      ovText.textContent = '还能继续往上叠，或者重开一局再来一次';
+      ovBtn.textContent = '继续玩';
+      ovBtn.dataset.action = 'continue';
+    } else {
+      ovTitle.textContent = '😮 走不动了';
+      var line = '这局得了 ' + fmtNum(score) + ' 分，再来一局试试手感';
+      if (earned) line += '｜积分 +1，现在有 ' + fmtNum(points) + ' 分';
+      else if (score < 1000) line += '｜满 1000 分才结算积分';
+      ovText.textContent = line;
+      ovBtn.textContent = '再来一局';
+      ovBtn.dataset.action = 'restart';
+    }
+    overlay.classList.add('show');
+  }
+
+  function hideOverlay(){
+    overlay.classList.remove('show');
+  }
+
+  /* ---------- 开局 ---------- */
+  function start(){
+    tilesEl.innerHTML = '';
+    tileMap.clear();
+    tiles = [];
+    grid = emptyGrid();
+    score = 0;
+    won = false;
+    over = false;
+    keepGoing = false;
+    history = [];
+    hideOverlay();
+    addRandom();
+    addRandom();
+    render();
+  }
+
+  function undo(){
+    if (!history.length) return;
+    var s = history.pop();
+    restore(s);
+    refreshUndoBtn();
+  }
+
+  function refreshUndoBtn(){
+    btnUndo.disabled = history.length === 0;
+    btnUndo.textContent = undoCap() > 1 ? ('撤销 ' + history.length) : '撤销一步';
+  }
+
+  /* ---------- 交互 ---------- */
+  ovBtn.addEventListener('click', function(){
+    if (ovBtn.dataset.action === 'continue'){
+      keepGoing = true;
+      hideOverlay();
+      refreshUndoBtn();
+    } else {
+      start();
+    }
+  });
+
+  btnUndo.addEventListener('click', undo);
+  btnRestart.addEventListener('click', start);
+
+  /* ---------- 商店 ---------- */
+  if (undoBuyBtn) undoBuyBtn.addEventListener('click', buyUndo);
+  if (shopMask){
+    document.getElementById('shopBtn').addEventListener('click', function(){
+      refreshShopUI();
+      shopMask.classList.add('show');
+    });
+    document.getElementById('shopClose').addEventListener('click', function(){ shopMask.classList.remove('show'); });
+    shopMask.addEventListener('click', function(e){ if (e.target === shopMask) shopMask.classList.remove('show'); });
+  }
+
+  var sx = 0, sy = 0, tracking = false;
+
+  boardEl.addEventListener('touchstart', function(ev){
+    if (ev.touches.length !== 1) return;
+    tracking = true;
+    sx = ev.touches[0].clientX;
+    sy = ev.touches[0].clientY;
+  }, { passive: true });
+
+  boardEl.addEventListener('touchmove', function(ev){
+    if (tracking) ev.preventDefault();
+  }, { passive: false });
+
+  boardEl.addEventListener('touchend', function(ev){
+    if (!tracking) return;
+    tracking = false;
+    var t = ev.changedTouches[0];
+    var dx = t.clientX - sx;
+    var dy = t.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
+    if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+    else move(dy > 0 ? 'down' : 'up');
+  }, { passive: true });
+
+  var KEYMAP = {
+    ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+    a: 'left', d: 'right', w: 'up', s: 'down',
+    A: 'left', D: 'right', W: 'up', S: 'down'
+  };
+
+  window.addEventListener('keydown', function(ev){
+    var d = KEYMAP[ev.key];
+    if (d){
+      ev.preventDefault();
+      move(d);
+    } else if (ev.key === 'z' || ev.key === 'Z'){
+      undo();
+    }
+  });
+
+  var rt = null;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(render, 120);
+  });
+
+  /* ---------- 启动 ---------- */
+  try{
+    best = parseInt(localStorage.getItem('best2048') || '0', 10) || 0;
+  }catch(e){ best = 0; }
+  loadShop();
+  refreshShopUI();
+  bestEl.textContent = fmtNum(best);
+
+  start();
+})();
+</script>
+<script>
+/* ===== 云端排行榜 ===== */
+(function(){
+  var SB_URL='https://dslqpzieiwnhfjoibsex.supabase.co', SB_KEY='sb_publishable_nVMbGDOn_Xz2IDwvI5VWRw_WooAJGsP', SB_TB=SB_URL+'/rest/v1/leaderboard', GAME='g2048';
+  var __seen={};
+  function sbHeaders(extra){var h={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'};if(extra)for(var k in extra)h[k]=extra[k];return h}
+  async function cloudGet(){
+    var u=SB_TB+'?game_type=eq.'+GAME+'&select=nickname,score,created_at,nonce&order=score.desc&limit='+KEEP;
+    var r=await fetch(u,{headers:sbHeaders(),cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    var rows=await r.json();
+    __seen={};
+    var out=[];
+    for(var i=0;i<rows.length;i++){
+      var x=rows[i];var nc=String(x.nonce||'');__seen[nc]=1;
+      out.push({name:String(x.nickname||'匿名玩家'),score:String(x.score),ts:Date.parse(x.created_at)||0,nonce:nc});
+    }
+    return out;
+  }
+  async function cloudSet(list){
+    // 只提交库里还没有的记录（按 nonce 去重），不再整份覆盖
+    var body=[];
+    for(var i=0;i<list.length;i++){
+      var r=list[i];var nc=String(r.nonce||'');
+      if(!nc||__seen[nc])continue;
+      __seen[nc]=1;
+      body.push({game_type:GAME,nickname:r.name,score:String(r.score),nonce:nc});
+    }
+    if(!body.length)return;
+    var res=await fetch(SB_TB+'?on_conflict=nonce',{method:'POST',headers:sbHeaders({'Prefer':'resolution=ignore-duplicates,return=minimal'}),body:JSON.stringify(body)});
+    if(!res.ok)throw new Error('HTTP '+res.status);
+  }
+  var LOCAL_KEY='rank_local_g2048', NAME_KEY='rank_name_g2048', KEEP=50, SHOW=50;
+  function localGet(){try{var a=JSON.parse(localStorage.getItem(LOCAL_KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+  function localSet(l){try{localStorage.setItem(LOCAL_KEY,JSON.stringify(l))}catch(e){}}
+  function scoreStr(v){var s=String(v==null?'':v).trim();if(!/^\d+$/.test(s)){var n=Math.floor(Number(s)||0);s=String(n>0?n:0)}return s.replace(/^0+(?=\d)/,'')}
+  function cmp(a,b){var x=a.score,y=b.score;if(x.length!==y.length)return y.length-x.length;if(x!==y)return x>y?-1:1;return(a.ts||0)-(b.ts||0)}
+  function clean(l){return (Array.isArray(l)?l:[]).filter(function(r){return r&&r.score!=null}).map(function(r){return{name:String(r.name||'匿名玩家').replace(/[<>&"'`\\]/g,'').trim().slice(0,12)||'匿名玩家',score:scoreStr(r.score),ts:Number(r.ts)||0,nonce:String(r.nonce||'')}}).sort(cmp).slice(0,KEEP)}
+  function fmt(s){return window.__fmtBigStr?window.__fmtBigStr(s):String(s)}
+  function fmtDate(t){t=Number(t)||0;if(!t)return'';var d=new Date(t);if(isNaN(d.getTime()))return'';var p=function(n){return String(n).padStart(2,'0')};return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
+
+
+  var mask=document.getElementById('rankMask'),list=document.getElementById('rankList'),nameInp=document.getElementById('rankName'),submit=document.getElementById('rankSubmit'),tip=document.getElementById('rankTip');
+  var offline=false;
+  try{nameInp.value=localStorage.getItem(NAME_KEY)||''}catch(e){}
+  function draw(ranks){
+    if(!ranks.length){list.innerHTML='<div class="rank-empty">'+(offline?'云端连不上，本机也还没有成绩':'还没有人上榜，快来抢占第一！')+'</div>';return}
+    list.innerHTML='';
+    ranks.slice(0,SHOW).forEach(function(r,i){
+      var d=document.createElement('div');d.className='rank-item '+(i===0?'top1':i===1?'top2':i===2?'top3':'');
+      var ds=fmtDate(r.ts);
+      d.innerHTML='<div class="r-n">'+(i+1)+'</div><div class="r-mid"><div class="r-name">'+r.name.replace(/[<>&"\'`]/g,'')+'</div>'+(ds?'<div class="r-date">'+ds+'</div>':'')+'</div><div class="r-score">'+fmt(r.score)+'</div>';
+      list.appendChild(d);
+    });
+    var f=document.createElement('div');f.className='rank-tip';f.textContent='共 '+ranks.length+' 条 · 上限 '+KEEP+' 条';list.appendChild(f);
+  }
+  function render(){
+    list.innerHTML='<div class="rank-empty">拉取全服数据中...</div>';offline=false;
+    cloudGet().then(function(ranks){localSet(ranks);draw(ranks)}).catch(function(){offline=true;draw(clean(localGet()))});
+  }
+  function curScore(){return typeof window.__getScore==='function'?window.__getScore():0}
+  submit.addEventListener('click',async function(){
+    var name=(nameInp.value||'匿名玩家').trim().slice(0,12)||'匿名玩家';
+    try{localStorage.setItem(NAME_KEY,name)}catch(e){}
+    var score=scoreStr(curScore());
+    if(!score||score==='0'){tip.textContent='本局还没有得分，先去玩一局吧';return}
+    submit.disabled=true;submit.textContent='提交中...';tip.textContent='';
+    var rec={name:name,score:score,ts:Date.now(),nonce:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)};
+    localSet(clean(localGet().concat([rec])));
+    var lastErr=null;
+    for(var a=0;a<3;a++){
+      try{
+        var cloud=await cloudGet();var next=clean(cloud.concat([rec]));
+        var on=next.some(function(r){return r.nonce===rec.nonce});
+        if(!on){localSet(cloud);tip.textContent='成绩没进前 '+KEEP+'，未上榜';submit.disabled=false;submit.textContent='提交本局成绩';return}
+        await cloudSet(next);
+        var check=await cloudGet();var idx=check.findIndex(function(r){return r.nonce===rec.nonce});
+        if(idx>=0){localSet(check);tip.textContent='🌟 上榜！第 '+(idx+1)+' 名';render();submit.disabled=false;submit.textContent='提交本局成绩';return}
+        lastErr=new Error('写入被覆盖');
+      }catch(err){lastErr=err}
+    }
+    console.warn('云端提交失败，已存本机:',lastErr);tip.textContent='云端连不上，成绩先存在本机';submit.disabled=false;submit.textContent='提交本局成绩';
+  });
+  document.getElementById('rankClose').addEventListener('click',function(){mask.classList.remove('show')});
+  mask.addEventListener('click',function(e){if(e.target===mask)mask.classList.remove('show')});
+  window.__openRank=function(){render();mask.classList.add('show')};
+  document.getElementById('rankBtn').addEventListener('click',function(){window.__openRank();});
+})();
+</script>
+<!-- ===== 护眼提醒：连续用眼 30 分钟 ===== -->
+<style>
+#eyeTip{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:24px;
+  background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#eyeTip.show{display:flex}
+#eyeCard{width:100%;max-width:320px;padding:22px 20px 16px;border-radius:20px;text-align:center;color:#fff;
+  background:linear-gradient(180deg,#48d17c,#1f9a52);
+  box-shadow:0 18px 44px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.45);animation:eyeIn .28s ease}
+@keyframes eyeIn{from{transform:translateY(14px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+#eyeCard h3{margin:0 0 9px;font-size:1rem;letter-spacing:.3px}
+#eyeCard p{margin:0 0 16px;font-size:.84rem;line-height:1.65;opacity:.96}
+#eyeOk{width:100%;padding:11px;border:none;border-radius:12px;background:#fff;color:#1c8b49;
+  font-size:.9rem;font-weight:800;cursor:pointer;box-shadow:0 6px 14px rgba(0,0,0,.16)}
+#eyeOk:active{transform:scale(.98)}
+</style>
+<div id="eyeTip"><div id="eyeCard">
+  <h3>🌿 老谢提醒你</h3>
+  <p>你已经连续用眼 30 分钟，眺望一下远方</p>
+  <button id="eyeOk">我知道了</button>
+</div></div>
+<script>
+(function(){
+  var LIMIT = 30 * 60, used = 0, open = false;
+  var tip = document.getElementById('eyeTip');
+  function show(){
+    if (open) return;
+    open = true; used = 0; tip.classList.add('show');
+  }
+  function hide(){ open = false; tip.classList.remove('show'); }
+  window.showEyeTip = show;
+  document.getElementById('eyeOk').onclick = hide;
+  setInterval(function(){
+    if (open) return;
+    if (document.visibilityState === 'hidden') return;
+    if (document.getElementById('eyeTip').classList.contains('show')) return;
+    used++;
+    if (used >= LIMIT) show();
+  }, 1000);
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) used = 0; });
+})();
+</script>
+</body>
+
+</html>
